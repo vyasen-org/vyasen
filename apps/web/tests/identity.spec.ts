@@ -45,6 +45,58 @@ test("automatic One Tap submits a delayed credential once", async ({
   });
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await expect.poll(() => submissions).toBe(1);
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Continue with Google" }),
+  ).toBeEnabled();
+});
+
+test("modal One Tap ignores duplicate credential callbacks", async ({
+  page,
+}) => {
+  let submissions = 0;
+  await page.route("**/api/v1/auth/google/nonce", (route) =>
+    route.fulfill({
+      json: {
+        clientId: "test-client",
+        nonce: "test-nonce",
+        expiresInSeconds: 300,
+      },
+    }),
+  );
+  await page.route("**/api/v1/auth/google/one-tap", (route) => {
+    submissions += 1;
+    return route.fulfill({
+      status: 401,
+      json: {
+        error: { code: "test_rejected", message: "Controlled provider" },
+      },
+    });
+  });
+  await page.addInitScript(() => {
+    let callback: ((response: { credential: string }) => void) | undefined;
+    window.google = {
+      accounts: {
+        id: {
+          initialize(options) {
+            callback = options.callback;
+          },
+          prompt() {
+            window.setTimeout(() => {
+              callback?.({ credential: "controlled-credential" });
+              callback?.({ credential: "controlled-credential" });
+            }, 100);
+          },
+          cancel() {},
+          disableAutoSelect() {},
+        },
+      },
+    };
+  });
+
+  await page.goto("/?login=1", { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect.poll(() => submissions).toBe(1);
 });
 
 test("One Tap ignores a credential after navigation tears down its prompt", async ({
@@ -101,6 +153,82 @@ test("One Tap ignores a credential after navigation tears down its prompt", asyn
   // Allow an incorrectly retained callback enough time to dispatch its request.
   await page.waitForTimeout(500);
   expect(submissions).toBe(0);
+});
+
+test("Google OAuth popup returns to its opener origin and synchronizes the session", async ({
+  page,
+}) => {
+  let authenticated = false;
+  const origin = "http://127.0.0.1:4317";
+  await page.context().route("**/api/v1/auth/google/nonce", (route) =>
+    route.fulfill({
+      json: {
+        clientId: "test-client",
+        nonce: "test-nonce",
+        expiresInSeconds: 300,
+      },
+    }),
+  );
+  await page.context().route("**/api/v1/auth/session", (route) =>
+    authenticated
+      ? route.fulfill({
+          json: {
+            user: {
+              id: "00000000-0000-4000-8000-000000000001",
+              email: "google@example.test",
+              emailVerifiedAt: null,
+              name: null,
+              image: null,
+              createdAt: "2026-01-01T00:00:00.000Z",
+            },
+          },
+        })
+      : route.fulfill({
+          status: 401,
+          json: {
+            error: { code: "unauthorized", message: "Sign in required." },
+          },
+        }),
+  );
+  await page
+    .context()
+    .route("**/api/v1/auth/google/authorize?**", async (route) => {
+      const authorizeUrl = new URL(route.request().url());
+      expect(authorizeUrl.searchParams.get("origin")).toBe(origin);
+      const returnTo = new URL(
+        authorizeUrl.searchParams.get("returnTo")!,
+        origin,
+      );
+      expect(returnTo.searchParams.get("google_popup")).toMatch(
+        /^[0-9a-f-]{36}$/,
+      );
+      authenticated = true;
+      returnTo.searchParams.set("auth", "complete");
+      await route.fulfill({
+        status: 302,
+        headers: { location: returnTo.toString() },
+      });
+    });
+  await page.addInitScript(() => {
+    window.google = {
+      accounts: {
+        id: {
+          initialize() {},
+          prompt() {},
+          cancel() {},
+          disableAutoSelect() {},
+        },
+      },
+    };
+  });
+
+  await page.goto("/?login=1", { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("dialog")).toBeVisible();
+  const popupPromise = page.waitForEvent("popup");
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  const popup = await popupPromise;
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(() => popup.isClosed()).toBe(true);
 });
 
 for (const bobMethod of ["email", "password", "sms"] as const) {

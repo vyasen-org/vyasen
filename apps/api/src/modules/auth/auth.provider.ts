@@ -25,6 +25,7 @@ export interface SignedOAuthState {
   codeVerifier: string;
   expiresAt: number;
   returnTo: string;
+  webOrigin?: string;
 }
 
 export interface EmailDeliveryFailure {
@@ -330,6 +331,10 @@ export function readOAuthState(
     const parsed: unknown = JSON.parse(
       Buffer.from(payload, "base64url").toString("utf8"),
     );
+    const webOrigin =
+      typeof parsed === "object" && parsed !== null && "webOrigin" in parsed
+        ? parsed.webOrigin
+        : undefined;
     if (
       typeof parsed !== "object" ||
       parsed === null ||
@@ -342,7 +347,8 @@ export function readOAuthState(
       typeof parsed.nonce !== "string" ||
       typeof parsed.codeVerifier !== "string" ||
       typeof parsed.expiresAt !== "number" ||
-      typeof parsed.returnTo !== "string"
+      typeof parsed.returnTo !== "string" ||
+      (webOrigin !== undefined && typeof webOrigin !== "string")
     ) {
       return null;
     }
@@ -352,6 +358,7 @@ export function readOAuthState(
       codeVerifier: parsed.codeVerifier,
       expiresAt: parsed.expiresAt,
       returnTo: parsed.returnTo,
+      ...(typeof webOrigin === "string" ? { webOrigin } : {}),
     };
   } catch {
     return null;

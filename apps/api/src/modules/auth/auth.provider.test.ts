@@ -13,7 +13,10 @@ import {
 } from "./auth.provider";
 
 test("verification-code hashes match only the exact code and secret", () => {
-  const hash = hashVerificationCode("004219", "test-secret-that-is-long-enough");
+  const hash = hashVerificationCode(
+    "004219",
+    "test-secret-that-is-long-enough",
+  );
 
   assert.notEqual(hash, "004219");
   assert.equal(
@@ -56,6 +59,7 @@ test("OAuth state is authenticated and rejects modification", () => {
     codeVerifier: "pkce-verifier",
     expiresAt: Date.now() + 60_000,
     returnTo: "/settings/appearance?login=1",
+    webOrigin: "https://www.vyasen.com",
   };
   const secret = "test-signing-secret-with-more-than-32-characters";
   const signed = createOAuthState(state, secret);

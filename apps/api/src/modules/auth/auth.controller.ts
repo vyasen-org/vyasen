@@ -62,6 +62,7 @@ export function createAuthController(service: AuthService, config: AppConfig) {
     ) {
       const result = await service.beginGoogleOAuth(
         request.query.returnTo ?? "/",
+        request.query.origin,
       );
       reply.setCookie(config.oauthStateCookieName, result.cookieValue, {
         httpOnly: true,
@@ -87,7 +88,7 @@ export function createAuthController(service: AuthService, config: AppConfig) {
       reply: FastifyReply,
     ) {
       const stateCookie = request.cookies[config.oauthStateCookieName];
-      const returnTo = service.googleOAuthReturnTo(stateCookie);
+      const { returnTo, webOrigin } = service.googleOAuthReturnTo(stateCookie);
       clearOAuthStateCookie(reply, config);
 
       try {
@@ -105,7 +106,7 @@ export function createAuthController(service: AuthService, config: AppConfig) {
             "Google returned an incomplete authorization response.",
           );
           return reply.redirect(
-            webRedirect(config, returnTo, "google-failed"),
+            webRedirect(webOrigin, returnTo, "google-failed"),
             302,
           );
         }
@@ -117,7 +118,7 @@ export function createAuthController(service: AuthService, config: AppConfig) {
         );
         setSessionCookie(reply, config, session.token);
         return reply.redirect(
-          webRedirect(config, session.returnTo, "complete"),
+          webRedirect(webOrigin, session.returnTo, "complete"),
           302,
         );
       } catch (error) {
@@ -141,7 +142,7 @@ export function createAuthController(service: AuthService, config: AppConfig) {
           error instanceof AppError && error.code === "identity_link_required"
             ? "link-required"
             : "google-failed";
-        return reply.redirect(webRedirect(config, returnTo, reason), 302);
+        return reply.redirect(webRedirect(webOrigin, returnTo, reason), 302);
       }
     },
 
@@ -312,11 +313,10 @@ function clearOAuthStateCookie(reply: FastifyReply, config: AppConfig) {
 }
 
 function webRedirect(
-  config: AppConfig,
+  origin: string,
   returnTo: string,
   authResult: string,
 ): string {
-  const origin = config.webOrigins[0];
   const url = new URL(returnTo, origin);
   url.searchParams.set("auth", authResult);
   if (authResult !== "complete") url.searchParams.set("login", "1");

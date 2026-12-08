@@ -9,7 +9,10 @@ export type GoogleOAuthPopupResult =
 
 export function isGoogleOAuthPopup() {
   try {
-    return sessionStorage.getItem(googleOAuthPopupStorageKey);
+    return (
+      new URLSearchParams(window.location.search).get("google_popup") ??
+      sessionStorage.getItem(googleOAuthPopupStorageKey)
+    );
   } catch {
     return null;
   }

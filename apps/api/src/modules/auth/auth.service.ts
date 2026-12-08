@@ -96,7 +96,7 @@ export class AuthService {
     );
   }
 
-  async beginGoogleOAuth(returnTo: string) {
+  async beginGoogleOAuth(returnTo: string, webOrigin?: string) {
     const provider = this.requireGoogleProvider();
     const now = Date.now();
     const safeReturnTo = this.validateReturnTo(returnTo);
@@ -107,6 +107,7 @@ export class AuthService {
       codeVerifier: pkce.verifier,
       expiresAt: now + oauthStateLifetimeMs,
       returnTo: safeReturnTo,
+      webOrigin: this.validateWebOrigin(webOrigin),
     };
     const cookieValue = createOAuthState(
       oauthState,
@@ -451,14 +452,17 @@ export class AuthService {
     await this.repository.cleanupExpiredData(this.dependencies.db, new Date());
   }
 
-  googleOAuthReturnTo(stateCookie: string | undefined): string {
+  googleOAuthReturnTo(stateCookie: string | undefined) {
     const state = readOAuthState(
       stateCookie,
       this.dependencies.config.authStateSecret,
     );
     return state && state.expiresAt > Date.now()
-      ? this.validateReturnTo(state.returnTo)
-      : "/";
+      ? {
+          returnTo: this.validateReturnTo(state.returnTo),
+          webOrigin: this.validateWebOrigin(state.webOrigin),
+        }
+      : { returnTo: "/", webOrigin: this.dependencies.config.webOrigins[0] };
   }
 
   private async signInWithGoogleIdentity(
@@ -679,5 +683,11 @@ export class AuthService {
     } catch {
       return "/";
     }
+  }
+
+  private validateWebOrigin(candidate: string | undefined): string {
+    return candidate && this.dependencies.config.webOrigins.includes(candidate)
+      ? candidate
+      : this.dependencies.config.webOrigins[0];
   }
 }

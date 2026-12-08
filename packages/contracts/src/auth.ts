@@ -97,6 +97,7 @@ export const authGoogleNonceResponseSchema = z.object({
 
 export const authGoogleAuthorizeQuerySchema = z.object({
   returnTo: z.string().max(2048).optional(),
+  origin: z.url().optional(),
 });
 
 export const authGoogleCallbackQuerySchema = z

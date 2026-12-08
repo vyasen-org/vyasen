@@ -9,6 +9,7 @@ import { AppError } from "../../errors";
 import { createDatabase } from "@vyasen/database";
 import { PlatformMigrationProvider } from "@vyasen/database/migrations";
 import {
+  createOAuthState,
   createSessionToken,
   hashSessionToken,
   EmailProvider,
@@ -41,6 +42,39 @@ const testConfig: AppConfig = {
   trustProxy: false,
   webOrigins: ["http://localhost:3000"],
 };
+
+test("Google OAuth returns to the initiating configured frontend origin", () => {
+  const origins = ["https://vyasen.com", "https://www.vyasen.com"];
+  const service = new AuthService({
+    db: {} as never,
+    config: { ...testConfig, webOrigins: origins },
+    emailProvider: new CapturingEmailProvider(),
+    googleProvider: null,
+  });
+  const state = {
+    state: "oauth-state",
+    nonce: "oauth-nonce",
+    codeVerifier: "pkce-verifier",
+    expiresAt: Date.now() + 60_000,
+    returnTo: "/?login=1&google_popup=attempt-id",
+    webOrigin: origins[1],
+  };
+  const cookie = createOAuthState(state, testConfig.authStateSecret);
+
+  assert.deepEqual(service.googleOAuthReturnTo(cookie), {
+    returnTo: state.returnTo,
+    webOrigin: origins[1],
+  });
+
+  const forgedOriginCookie = createOAuthState(
+    { ...state, webOrigin: "https://untrusted.example" },
+    testConfig.authStateSecret,
+  );
+  assert.deepEqual(service.googleOAuthReturnTo(forgedOriginCookie), {
+    returnTo: state.returnTo,
+    webOrigin: origins[0],
+  });
+});
 
 class CapturingEmailProvider extends EmailProvider {
   readonly codes: string[] = [];
