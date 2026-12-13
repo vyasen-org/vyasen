@@ -229,6 +229,10 @@ test("Google OAuth popup returns to its opener origin and synchronizes the sessi
   const popup = await popupPromise;
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect.poll(() => popup.isClosed()).toBe(true);
+  await expect(
+    page.getByText("google@example.test", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Log in" })).toHaveCount(0);
 });
 
 for (const bobMethod of ["email", "password", "sms"] as const) {

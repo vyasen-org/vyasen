@@ -55,6 +55,7 @@ test("auth routes enforce origin and authentication without a database connectio
     });
     assert.equal(noSession.statusCode, 401);
     assert.equal(noSession.json().error.code, "unauthorized");
+    assert.equal(noSession.headers["cache-control"], "no-store");
 
     const noGoogleConfiguration = await app.inject({
       method: "GET",
