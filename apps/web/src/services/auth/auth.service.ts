@@ -29,6 +29,7 @@ export async function getAuthSession(signal?: AbortSignal) {
     return await apiRequest("/auth/session", authSessionResponseSchema, {
       method: "GET",
       signal,
+      cache: "no-store",
     });
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) return null;

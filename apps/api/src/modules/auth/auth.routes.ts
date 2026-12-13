@@ -135,7 +135,12 @@ const authRoutes: FastifyPluginAsync<AuthRouteOptions> = async (
   app.get(
     "/session",
     {
-      preHandler: authenticated,
+      preHandler: [
+        async (_request, reply) => {
+          reply.header("cache-control", "no-store");
+        },
+        authenticated,
+      ],
       schema: {
         response: {
           200: authSessionResponseSchema,
