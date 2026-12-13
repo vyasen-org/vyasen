@@ -509,7 +509,7 @@ export function AuthModal({
       if (googlePopupRef.current !== popup) return;
       const manuallyClosed = popup.closed;
       const timedOut = Date.now() - startedAt > 9 * 60 * 1000;
-      if (manuallyClosed || timedOut) {
+      if (timedOut) {
         if (googlePopupPollRef.current !== null) {
           window.clearInterval(googlePopupPollRef.current);
           googlePopupPollRef.current = null;
@@ -523,12 +523,31 @@ export function AuthModal({
         googlePopupRef.current = null;
         popup.close();
         setGoogleOAuthPending(false);
-        setFeedback(
-          manuallyClosed
-            ? "Google sign-in window was closed. Please try again."
-            : "Google sign-in timed out. Please try again.",
-        );
+        setFeedback("Google sign-in timed out. Please try again.");
         return;
+      }
+      if (manuallyClosed && !checkingSession) {
+        // Popup closure and the completion handoff can race (and COOP can
+        // sever opener messaging). Reconcile once against the cookie session
+        // before presenting a cancellation error.
+        checkingSession = true;
+        void getAuthSession()
+          .then(async (session) => {
+            if (await finishGoogleOAuth(popup, session)) return;
+            if (googlePopupRef.current !== popup) return;
+            googlePopupRef.current = null;
+            setGoogleOAuthPending(false);
+            setFeedback("Google sign-in window was closed. Please try again.");
+          })
+          .catch(() => {
+            if (googlePopupRef.current !== popup) return;
+            googlePopupRef.current = null;
+            setGoogleOAuthPending(false);
+            setFeedback("Google sign-in window was closed. Please try again.");
+          })
+          .finally(() => {
+            checkingSession = false;
+          });
       }
     }, 1000);
 

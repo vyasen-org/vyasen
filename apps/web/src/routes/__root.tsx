@@ -193,6 +193,10 @@ function RootLayout() {
     return () => {
       active = false;
       script?.removeEventListener("load", initializeGoogle);
+      // A subsequent modal-owned One Tap flow can initialize GIS while this
+      // homepage prompt is still visible. Dismiss the old prompt as ownership
+      // moves, while leaving the modal flow free to initialize its own nonce.
+      window.google?.accounts?.id?.cancel?.();
     };
   }, [
     authSessionQuery.isSuccess,
@@ -204,6 +208,12 @@ function RootLayout() {
     loginRequested,
     navigate,
   ]);
+
+  // Cancel any outstanding Google prompt as soon as the authoritative session
+  // changes. This also prevents a prompt surviving React's unmount cleanup.
+  useEffect(() => {
+    if (authenticated) window.google?.accounts?.id?.cancel?.();
+  }, [authenticated]);
 
   const handleAuthModalOpenChange = useCallback(
     (open: boolean) => {
